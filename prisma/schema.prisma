@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Device {
+  id              String              @id @default(uuid())
+  deviceCode      String              @unique
+  name            String
+  type            String
+  status          String              @default("ACTIVE")
+  lastReportedAt  DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  telemetryRecords TelemetryRecord[]
+  rules           DeviceRule[]
+  alerts          DeviceAlert[]
+
+  @@index([deviceCode])
+  @@index([status])
+}
+
+model TelemetryRecord {
+  id              String              @id @default(uuid())
+  deviceId        String
+  temperature     Float?
+  humidity        Float?
+  battery         Float?
+  customAttributes String?            @default("{}")
+  reportedAt      DateTime            @default(now())
+  createdAt       DateTime            @default(now())
+
+  device          Device              @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  alerts          DeviceAlert[]
+
+  @@index([deviceId, reportedAt])
+}
+
+model DeviceRule {
+  id                        String              @id @default(uuid())
+  deviceId                  String
+  name                      String
+  field                     String
+  operator                  String
+  threshold                 Float
+  enabled                   Boolean             @default(true)
+  deduplicationWindowSeconds Int?               @default(300)
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  device                    Device              @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  alerts                    DeviceAlert[]
+
+  @@index([deviceId, enabled])
+}
+
+model DeviceAlert {
+  id                   String              @id @default(uuid())
+  deviceId             String
+  ruleId               String
+  telemetryRecordId    String
+  message              String
+  status               String              @default("ACTIVE")
+  triggeredAt          DateTime            @default(now())
+  lastOccurredAt       DateTime            @default(now())
+  occurrenceCount      Int                 @default(1)
+  resolvedAt           DateTime?
+  resolvedBy           String?
+  resolutionNote       String?
+  createdAt            DateTime            @default(now())
+
+  device               Device              @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  rule                 DeviceRule          @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  telemetryRecord      TelemetryRecord     @relation(fields: [telemetryRecordId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, status])
+  @@index([triggeredAt])
+  @@index([deviceId, ruleId, status])
+}
